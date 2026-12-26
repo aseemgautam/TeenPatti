@@ -49,7 +49,7 @@
   #others li { position: relative; background: var(--cloth-deep); border-radius: 14px; padding: 12px; display: grid; gap: 8px; align-content: start; }
   .name { font-weight: 700; padding-right: 28px; overflow-wrap: anywhere; }
   .status { font-size: .9rem; color: var(--muted); }
-  .status.seen { color: var(--gold); }
+  .status.seen { color: var(--gold); font-weight: 500; }
   .packed .hand { opacity: .3; }
   .remove { position: absolute; top: 0; right: 0; min-height: 44px; width: 44px; padding: 0; border: 0; color: var(--muted); }
 
@@ -71,7 +71,13 @@
   }
   .dealt .card { animation: deal .35s backwards ease-out; animation-delay: calc(var(--i) * 120ms); }
   @keyframes deal { from { opacity: 0; transform: translateY(-60px) rotate(-8deg); } }
-  @media (prefers-reduced-motion: reduce) { .dealt .card { animation: none; } }
+  .looked .card { animation: flip .7s backwards ease-in-out; animation-delay: calc(var(--i) * 110ms - var(--elapsed) * 1ms); }
+  @keyframes flip {
+    from { transform: perspective(300px) rotateY(0); }
+    50% { transform: perspective(300px) translateY(-6px) rotateY(180deg); }
+    to { transform: perspective(300px) rotateY(360deg); }
+  }
+  @media (prefers-reduced-motion: reduce) { .dealt .card, .looked .card { animation: none; } }
 
   .buttons { display: flex; gap: 10px; width: 100%; max-width: 440px; }
   .buttons button { flex: 1; padding: 0 8px; }
@@ -134,6 +140,8 @@ let view = null;
 let events = null;
 let covered = false;    // my own cards turned back down on this phone only
 let animatedRound = null;
+const FLIP_MS = 1100;   // whole flip, including the stagger between cards
+const lookedAt = new Map(); // player id -> when they looked at their cards
 
 async function send(action, body = {}) {
   $('error').textContent = '';
@@ -156,6 +164,10 @@ function connect() {
     const next = JSON.parse(e.data);
     if (!next.me) return leaveTable();
     if (next.round !== view?.round) covered = false;
+    else for (const p of next.players) {
+      const before = view.players.find((q) => q.id === p.id);
+      if (before?.status === 'blind' && p.status === 'seen') lookedAt.set(p.id, performance.now());
+    }
     view = next;
     render();
   };
@@ -229,6 +241,12 @@ function render() {
     const hand = document.createElement('div');
     hand.className = 'hand';
     fillHand(hand, p, false, animate);
+    // The list is redrawn on every move, so a flip in progress picks up where it was.
+    const elapsed = performance.now() - lookedAt.get(p.id);
+    if (!animate && !p.cards && elapsed < FLIP_MS) {
+      hand.classList.add('looked');
+      hand.style.setProperty('--elapsed', elapsed);
+    }
     const remove = document.createElement('button');
     remove.className = 'remove';
     remove.textContent = '✕';
