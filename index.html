@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3b1226">
+<title>Teen Patti</title>
+<style>
+  :root {
+    --cloth: #3b1226; --cloth-deep: #2a0b1a; --line: #6b2d49;
+    --text: #fbeee0; --muted: #d3a9b4; --gold: #f5b331; --ink: #26101a;
+    --card: #fffaf1; --red: #c3202f;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; min-height: 100dvh; color: var(--text);
+    background: var(--cloth); font: 17px/1.4 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  }
+  main {
+    min-height: 100dvh; max-width: 720px; margin: auto; display: flex; flex-direction: column;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 2.6rem; line-height: 1.1; margin: 0; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  button, input { font: inherit; border-radius: 12px; min-height: 52px; }
+  button { border: 1px solid var(--line); background: transparent; color: var(--text); padding: 0 20px; font-weight: 600; cursor: pointer; }
+  button.primary { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
+  #join { margin: auto 0; display: grid; gap: 20px; max-width: 380px; width: 100%; align-self: center; }
+  #join form { display: grid; gap: 12px; }
+  #join label { font-weight: 600; }
+  input { width: 100%; border: 1px solid var(--line); background: var(--cloth-deep); color: var(--text); padding: 0 16px; }
+
+  #table { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  header strong { font-size: 1.15rem; }
+  header div { display: flex; align-items: center; gap: 12px; }
+  #reset { min-height: 44px; padding: 0 14px; font-size: .95rem; }
+  #count { white-space: nowrap; }
+  #resetNote { color: var(--gold); }
+  #invite { background: var(--cloth-deep); border-radius: 14px; padding: 16px; }
+  #invite b { display: block; font-size: 1.25rem; color: var(--gold); overflow-wrap: anywhere; user-select: all; }
+
+  #others { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  #others li { position: relative; background: var(--cloth-deep); border-radius: 14px; padding: 12px; display: grid; gap: 8px; align-content: start; }
+  .name { font-weight: 700; padding-right: 28px; overflow-wrap: anywhere; }
+  .status { font-size: .9rem; color: var(--muted); }
+  .status.seen { color: var(--gold); }
+  .packed .hand { opacity: .3; }
+  .remove { position: absolute; top: 0; right: 0; min-height: 44px; width: 44px; padding: 0; border: 0; color: var(--muted); }
+
+  .hand { display: flex; --w: 38px; gap: 5px; }
+  #mine { margin-top: auto; display: grid; gap: 14px; justify-items: center; text-align: center; }
+  #mine .hand { --w: min(27vw, 128px); gap: 10px; }
+  .hand.four { --w: 27px; }
+  #mine .hand.four { --w: min((100vw - 64px) / 4, 128px); }
+  .card {
+    width: var(--w); aspect-ratio: 5 / 7; border-radius: calc(var(--w) * .1); background: var(--card); color: var(--ink);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+    font-weight: 700; font-size: calc(var(--w) * .44);
+  }
+  .card span + span { font-size: calc(var(--w) * .46); }
+  .card.red { color: var(--red); }
+  .card.back {
+    border: calc(var(--w) * .05) solid var(--card);
+    background: repeating-conic-gradient(from 45deg, #d9622b 0 25%, #f5b331 0 50%) 50% / calc(var(--w) * .2) calc(var(--w) * .2);
+  }
+  .dealt .card { animation: deal .35s backwards ease-out; animation-delay: calc(var(--i) * 120ms); }
+  @keyframes deal { from { opacity: 0; transform: translateY(-60px) rotate(-8deg); } }
+  @media (prefers-reduced-motion: reduce) { .dealt .card { animation: none; } }
+
+  .buttons { display: flex; gap: 10px; width: 100%; max-width: 440px; }
+  .buttons button { flex: 1; padding: 0 8px; }
+  #variation { border: 0; padding: 0; margin: 0; width: 100%; max-width: 440px; }
+  #variation legend { padding: 0 0 8px; margin: auto; color: var(--muted); }
+  #variation .buttons button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+  #error { min-height: 1.4em; text-align: center; color: #ffc2b5; }
+</style>
+</head>
+<body>
+<main>
+  <section id="join" hidden>
+    <div>
+      <h1>Teen Patti</h1>
+      <p class="muted">Bring your coins. The cards are here.</p>
+    </div>
+    <form id="joinForm">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="go" required>
+      <button class="primary">Join the table</button>
+    </form>
+  </section>
+
+  <section id="table" hidden>
+    <header><strong id="title"></strong><div><span id="count" class="muted"></span><button id="reset"></button></div></header>
+    <p id="resetNote" role="status"></p>
+    <div id="invite"><p class="muted">Friends on the same Wi-Fi can join at</p><b id="url"></b></div>
+    <ul id="others"></ul>
+    <div id="mine">
+      <div><div class="name" id="myName" style="padding:0"></div><p id="myStatus" class="status"></p></div>
+      <div class="hand" id="myHand"></div>
+      <fieldset id="variation">
+        <legend>Cards each</legend>
+        <div class="buttons">
+          <button data-cards="2">2 cards</button>
+          <button data-cards="3">3 cards</button>
+          <button data-cards="4">4 cards</button>
+        </div>
+      </fieldset>
+      <div class="buttons">
+        <button id="see" class="primary">See cards</button>
+        <button id="hide"></button>
+        <button id="pack">Pack</button>
+        <button id="show">Show</button>
+        <button id="deal" class="primary"></button>
+      </div>
+    </div>
+  </section>
+  <p id="error" role="alert"></p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const SUIT = { S: '\u2660\uFE0E', H: '\u2665\uFE0E', D: '\u2666\uFE0E', C: '\u2663\uFE0E' };
+const SUIT_NAME = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };
+const STATUS = { waiting: 'Joins next round', blind: 'Blind', seen: 'Seen', packed: 'Packed' };
+
+let token = localStorage.getItem('teenpatti-token');
+let view = null;
+let events = null;
+let covered = false;    // my own cards turned back down on this phone only
+let animatedRound = null;
+
+async function send(action, body = {}) {
+  $('error').textContent = '';
+  try {
+    const res = await fetch('/' + action, { method: 'POST', body: JSON.stringify({ token, ...body }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    return data;
+  } catch (err) {
+    $('error').textContent = err instanceof TypeError ? 'Cannot reach the table. Check the Wi-Fi.' : err.message;
+  }
+}
+
+function connect() {
+  events?.close();
+  events = new EventSource('/events?token=' + encodeURIComponent(token));
+  events.onopen = () => { $('error').textContent = ''; };
+  events.onerror = () => { $('error').textContent = 'Reconnecting to the table…'; };
+  events.onmessage = (e) => {
+    const next = JSON.parse(e.data);
+    if (!next.me) return leaveTable();
+    if (next.round !== view?.round) covered = false;
+    view = next;
+    render();
+  };
+}
+
+function leaveTable() {
+  events?.close();
+  localStorage.removeItem('teenpatti-token');
+  token = view = null;
+  animatedRound = null;
+  $('table').hidden = true;
+  $('join').hidden = false;
+}
+
+function cardEl(card, i) {
+  const el = document.createElement('div');
+  el.className = 'card' + (card ? (card.suit === 'H' || card.suit === 'D' ? ' red' : '') : ' back');
+  el.style.setProperty('--i', i);
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', card ? `${card.rank} of ${SUIT_NAME[card.suit]}` : 'Face-down card');
+  if (card) for (const text of [card.rank, SUIT[card.suit]]) {
+    const s = document.createElement('span');
+    s.textContent = text;
+    el.append(s);
+  }
+  return el;
+}
+
+function fillHand(el, player, faceDown, animate) {
+  el.classList.toggle('dealt', animate);
+  el.classList.toggle('four', player.cardCount === 4);
+  el.replaceChildren(...Array.from({ length: player.cardCount }, (_, i) => cardEl(faceDown ? null : player.cards?.[i], i)));
+}
+
+function render() {
+  $('join').hidden = true;
+  $('table').hidden = false;
+
+  const { players, phase, revealed, round } = view;
+  const at = players.findIndex((p) => p.id === view.me);
+  const me = players[at];
+  const others = [...players.slice(at + 1), ...players.slice(0, at)]; // seating order from my left
+  const live = players.filter((p) => p.status === 'blind' || p.status === 'seen');
+  const inHand = phase === 'playing' && live.includes(me);
+  const animate = phase === 'playing' && round !== animatedRound;
+  if (animate) animatedRound = round;
+
+  $('title').textContent =
+    phase === 'lobby' ? 'Waiting to start' :
+    phase === 'playing' ? `Round ${round}${view.handSize === 3 ? '' : `, ${view.handSize} cards`}` :
+    revealed ? 'Show!' : 'Round over';
+  $('count').textContent = `${players.length} playing`;
+  const waitingOn = players.filter((p) => !p.wantsReset);
+  const votes = players.length - waitingOn.length;
+  $('reset').textContent = me.wantsReset ? 'Cancel reset' : 'Reset';
+  $('resetNote').hidden = votes === 0;
+  $('resetNote').textContent =
+    `${votes} of ${players.length} want to reset. Waiting for ${waitingOn.map((p) => (p === me ? 'you' : p.name)).join(', ')}.`;
+  $('invite').hidden = phase !== 'lobby';
+  $('url').textContent = view.urls[0] ?? location.origin;
+
+  $('others').replaceChildren(...others.map((p) => {
+    const li = document.createElement('li');
+    li.classList.toggle('packed', p.status === 'packed');
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = p.name;
+    const status = document.createElement('div');
+    status.className = 'status ' + p.status;
+    status.textContent = phase === 'lobby' ? 'Ready' : STATUS[p.status];
+    const hand = document.createElement('div');
+    hand.className = 'hand';
+    fillHand(hand, p, false, animate);
+    const remove = document.createElement('button');
+    remove.className = 'remove';
+    remove.textContent = '✕';
+    remove.setAttribute('aria-label', `Remove ${p.name}`);
+    remove.onclick = () => confirm(`Remove ${p.name} from the table?`) && send('remove', { id: p.id });
+    li.append(name, status, hand, remove);
+    return li;
+  }));
+
+  $('myName').textContent = me.name;
+  $('myStatus').className = 'status ' + me.status;
+  $('myStatus').textContent = phase === 'lobby' ? 'You are in' : STATUS[me.status];
+  $('mine').classList.toggle('packed', me.status === 'packed');
+  fillHand($('myHand'), me, covered && !revealed, animate);
+
+  $('see').hidden = !(inHand && me.status === 'blind');
+  $('hide').hidden = !(inHand && me.status === 'seen');
+  $('hide').textContent = covered ? 'Peek' : 'Hide';
+  $('pack').hidden = !inHand;
+  $('show').hidden = !(inHand && live.length === 2);
+  $('variation').hidden = phase === 'playing';
+  for (const b of document.querySelectorAll('[data-cards]')) {
+    b.setAttribute('aria-pressed', Number(b.dataset.cards) === view.handSize);
+  }
+  $('deal').hidden = phase === 'playing';
+  $('deal').disabled = players.length < 2;
+  $('deal').textContent = players.length < 2 ? 'Waiting for friends' : phase === 'lobby' ? `Deal to ${players.length} players` : 'Deal next round';
+}
+
+$('joinForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const joined = await send('join', { name: $('name').value });
+  if (!joined) return;
+  token = joined.token;
+  localStorage.setItem('teenpatti-token', token);
+  connect();
+};
+$('see').onclick = () => send('see');
+$('hide').onclick = () => { covered = !covered; render(); };
+$('pack').onclick = () => confirm('Pack this hand?') && send('pack');
+$('show').onclick = () => confirm('Show both hands to everyone?') && send('show');
+$('deal').onclick = () => send('deal');
+for (const b of document.querySelectorAll('[data-cards]')) {
+  b.onclick = () => send('variation', { cards: Number(b.dataset.cards) });
+}
+$('reset').onclick = () => {
+  const want = !view.players.find((p) => p.id === view.me).wantsReset;
+  const last = want && view.players.every((p) => p.id === view.me || p.wantsReset);
+  if (last && !confirm('Everyone else has agreed. Reset the table now?')) return;
+  send('reset', { want });
+};
+
+if (token) connect(); else $('join').hidden = false;
+</script>
+</body>
+</html>
