@@ -21,6 +21,7 @@ let revealed = false; // true once a show has turned the remaining hands over
 let winnerIds = []; // more than one when equal hands share a 3 Rounds show
 let tied = false; // true when a show was between equal hands
 let handSize = 3; // cards each: 3 is the classic game, 2 and 4 are variations
+let chosen = true; // false after a round, until someone picks the next game
 let withMiddle = false; // the 3 + 2 variation: two shared cards in the middle
 let threeRounds = false; // the 3 Rounds game: one card at a time, no blind play, everyone shows
 let cardsDealt = 0; // cards dealt so far in a 3 Rounds game, 0 in any other game
@@ -47,7 +48,7 @@ function updateRound() {
     if (active().every((p) => p.status === 'seen')) middleOpen = true;
     return;
   }
-  phase = 'ended';
+  endRound();
   winnerIds = active().map((p) => p.id);
 }
 
@@ -61,7 +62,12 @@ function finishShow(asker) {
   winnerIds = best.map((p) => p.id);
   revealed = true;
   middleOpen = true;
+  endRound();
+}
+
+function endRound() {
   phase = 'ended';
+  chosen = false;
 }
 
 function dealRound() {
@@ -86,6 +92,7 @@ function clearIfEmpty() {
   tied = false;
   round = 0;
   handSize = 3;
+  chosen = true;
   withMiddle = false;
   threeRounds = false;
   cardsDealt = 0;
@@ -111,6 +118,7 @@ function viewFor(token) {
     phase,
     revealed,
     handSize,
+    chosen,
     withMiddle,
     threeRounds,
     cardsDealt,
@@ -161,6 +169,7 @@ const actions = {
     if (phase === 'playing') throw new UserError('You can change this after the round.');
     if (![2, 3, 4].includes(cards)) throw new UserError('Choose 2, 3 or 4 cards.');
     handSize = cards;
+    chosen = true;
     withMiddle = cards === 3 && wantsMiddle === true;
     threeRounds = cards === 3 && !withMiddle && rounds === true;
   },
@@ -168,6 +177,7 @@ const actions = {
   deal() {
     if (phase === 'playing') throw new UserError('This round is still being played.');
     if (players.length < 2) throw new UserError('You need at least 2 players.');
+    if (!chosen) throw new UserError('Choose the next game first.');
     dealRound();
   },
 

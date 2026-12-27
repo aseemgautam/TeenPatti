@@ -122,9 +122,9 @@
   </section>
 
   <section id="table" hidden>
+    <strong id="title" role="status"></strong>
     <ul id="others"></ul>
     <div id="mine">
-      <strong id="title" role="status"></strong>
       <div id="myTile">
       <div><div class="name" id="myName" style="padding:0"></div><p id="myStatus" class="status"></p></div>
       <div class="hand" id="myHand"></div>
@@ -334,15 +334,16 @@ function render() {
   $('next').textContent = view.cardsDealt < 3 ? `Betting done, deal card ${view.cardsDealt + 1}` : 'Betting done, show cards';
   $('variation').hidden = phase === 'playing';
   $('variationNote').textContent =
+    !view.chosen ? '' :
     view.withMiddle ? '3 each and 2 in the middle. Make your best 3 of 5.' :
     view.threeRounds ? 'One card at a time. Bet after each, then everyone shows.' : '';
   $('variationNote').hidden = !$('variationNote').textContent;
   for (const b of document.querySelectorAll('[data-cards]')) {
-    b.setAttribute('aria-pressed', Number(b.dataset.cards) === view.handSize && 'middle' in b.dataset === view.withMiddle && 'rounds' in b.dataset === view.threeRounds);
+    b.setAttribute('aria-pressed', view.chosen && Number(b.dataset.cards) === view.handSize && 'middle' in b.dataset === view.withMiddle && 'rounds' in b.dataset === view.threeRounds);
   }
   $('deal').hidden = phase === 'playing';
-  $('deal').disabled = players.length < 2;
-  $('deal').textContent = players.length < 2 ? 'Waiting for friends' : phase === 'lobby' ? `Deal to ${players.length} players` : 'Deal next round';
+  $('deal').disabled = players.length < 2 || !view.chosen;
+  $('deal').textContent = players.length < 2 ? 'Waiting for friends' : !view.chosen ? 'Choose the next game' : phase === 'lobby' ? `Deal to ${players.length} players` : 'Deal next round';
 }
 
 $('joinForm').onsubmit = async (e) => {
