@@ -42,8 +42,8 @@
   #reset { min-height: 44px; padding: 0 14px; font-size: .95rem; }
   #count { white-space: nowrap; }
   #resetNote { color: var(--gold); }
-  #invite { background: var(--cloth-deep); border-radius: 14px; padding: 16px; }
-  #invite b { display: block; font-size: 1.25rem; color: var(--gold); overflow-wrap: anywhere; user-select: all; }
+  #winner { margin: auto 0; text-align: center; }
+  #winner strong { display: block; font-size: 2rem; line-height: 1.2; color: var(--gold); overflow-wrap: anywhere; }
 
   #others { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   #others li { position: relative; background: var(--cloth-deep); border-radius: 14px; padding: 12px; display: grid; gap: 8px; align-content: start; }
@@ -56,6 +56,11 @@
   #others .seen .status { background: none; color: #ffe08a; }
   #others .packed .status { background: none; color: #ffb3a6; }
   #others .seen .remove, #others .packed .remove { color: var(--text); }
+  #others .middle { background: none; outline: 2px dashed #a8688a; outline-offset: -2px; }
+  #others .middle.open { outline: 2px solid var(--gold); }
+  #others .middle.open .status { color: var(--gold); font-weight: 500; }
+  .opened .card { animation: turn .45s backwards ease-out; animation-delay: calc(var(--i) * 110ms - var(--elapsed) * 1ms); }
+  @keyframes turn { from { transform: perspective(300px) rotateY(90deg); } }
   #others .hand { position: relative; width: max-content; }
   #others .packed .hand::after {
     content: ""; position: absolute; inset: 0;
@@ -87,12 +92,15 @@
     50% { transform: perspective(300px) translateY(-6px) rotateY(180deg); }
     to { transform: perspective(300px) rotateY(360deg); }
   }
-  @media (prefers-reduced-motion: reduce) { .dealt .card, .looked .card { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .dealt .card, .looked .card, .opened .card { animation: none; } }
 
   .buttons { display: flex; gap: 10px; width: 100%; max-width: 440px; }
   .buttons button { flex: 1; padding: 0 8px; }
   #variation { border: 0; padding: 0; margin: 0; width: 100%; max-width: 440px; }
   #variation legend { padding: 0 0 8px; margin: auto; color: var(--muted); }
+  #variation .buttons { gap: 8px; }
+  #variation .buttons button { padding: 0 2px; font-size: clamp(.8rem, 4.2vw, 1rem); white-space: nowrap; }
+  #variationNote { margin-top: 8px; font-size: .9rem; }
   #variation .buttons button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
   #error { min-height: 1.4em; text-align: center; color: #ffc2b5; }
 </style>
@@ -114,8 +122,8 @@
   <section id="table" hidden>
     <header><strong id="title"></strong><div><span id="count" class="muted"></span><button id="reset"></button></div></header>
     <p id="resetNote" role="status"></p>
-    <div id="invite"><p class="muted">Friends on the same Wi-Fi can join at</p><b id="url"></b></div>
     <ul id="others"></ul>
+    <div id="winner"><strong id="winnerName" role="status"></strong><span id="countdown" class="muted"></span></div>
     <div id="mine">
       <div><div class="name" id="myName" style="padding:0"></div><p id="myStatus" class="status"></p></div>
       <div class="hand" id="myHand"></div>
@@ -125,7 +133,9 @@
           <button data-cards="2">2 cards</button>
           <button data-cards="3">3 cards</button>
           <button data-cards="4">4 cards</button>
+          <button data-cards="3" data-middle>3 + 2</button>
         </div>
+        <p id="variationNote" class="muted">3 each and 2 in the middle. Make your best 3 of 5.</p>
       </fieldset>
       <div class="buttons">
         <button id="see" class="primary">See cards</button>
@@ -150,6 +160,8 @@ let view = null;
 let events = null;
 let covered = false;    // my own cards turned back down on this phone only
 let animatedRound = null;
+let middleOpenedAt = -Infinity;
+let nextDealAt = null;  // when the server will deal the next round, on this phone's clock
 const FLIP_MS = 1100;   // whole flip, including the stagger between cards
 const lookedAt = new Map(); // player id -> when they looked at their cards
 
@@ -178,7 +190,9 @@ function connect() {
       const before = view.players.find((q) => q.id === p.id);
       if (before?.status === 'blind' && p.status === 'seen') lookedAt.set(p.id, performance.now());
     }
+    if (view?.middle && !view.middle.cards && next.middle?.cards) middleOpenedAt = performance.now();
     view = next;
+    nextDealAt = next.nextDealIn == null ? null : performance.now() + next.nextDealIn;
     render();
   };
 }
@@ -212,6 +226,33 @@ function fillHand(el, player, faceDown, animate) {
   el.replaceChildren(...Array.from({ length: player.cardCount }, (_, i) => cardEl(faceDown ? null : player.cards?.[i], i)));
 }
 
+function middleTile(middle, animate) {
+  const li = document.createElement('li');
+  li.className = 'middle' + (middle.cards ? ' open' : '');
+  const name = document.createElement('div');
+  name.className = 'name';
+  name.textContent = 'Middle';
+  const status = document.createElement('div');
+  status.className = 'status';
+  status.textContent = middle.cards ? 'Open' : 'Hidden';
+  const hand = document.createElement('div');
+  hand.className = 'hand';
+  fillHand(hand, middle, false, animate);
+  const elapsed = performance.now() - middleOpenedAt;
+  if (middle.cards && elapsed < FLIP_MS) {
+    hand.classList.add('opened');
+    hand.style.setProperty('--elapsed', elapsed);
+  }
+  li.append(name, status, hand);
+  return li;
+}
+
+function renderCountdown() {
+  const left = Math.ceil((nextDealAt - performance.now()) / 1000);
+  $('countdown').textContent = nextDealAt === null ? '' : `Next round in ${Math.max(1, left)}`;
+}
+setInterval(renderCountdown, 200);
+
 function render() {
   $('join').hidden = true;
   $('table').hidden = false;
@@ -227,7 +268,7 @@ function render() {
 
   $('title').textContent =
     phase === 'lobby' ? 'Waiting to start' :
-    phase === 'playing' ? `Round ${round}${view.handSize === 3 ? '' : `, ${view.handSize} cards`}` :
+    phase === 'playing' ? `Round ${round}${view.withMiddle ? ', 3 + 2' : view.handSize === 3 ? '' : `, ${view.handSize} cards`}` :
     revealed ? 'Show!' : 'Round over';
   $('count').textContent = `${players.length} playing`;
   const waitingOn = players.filter((p) => !p.wantsReset);
@@ -236,8 +277,10 @@ function render() {
   $('resetNote').hidden = votes === 0;
   $('resetNote').textContent =
     `${votes} of ${players.length} want to reset. Waiting for ${waitingOn.map((p) => (p === me ? 'you' : p.name)).join(', ')}.`;
-  $('invite').hidden = phase !== 'lobby';
-  $('url').textContent = view.urls[0] ?? location.origin;
+  const winner = players.find((p) => p.id === view.winnerId);
+  $('winner').hidden = phase !== 'ended' || !winner;
+  $('winnerName').textContent = !winner ? '' : winner === me ? 'You win!' : `${winner.name} wins!`;
+  renderCountdown();
 
   $('others').replaceChildren(...others.map((p) => {
     const li = document.createElement('li');
@@ -266,6 +309,7 @@ function render() {
     li.append(name, status, hand, remove);
     return li;
   }));
+  if (view.middle) $('others').append(middleTile(view.middle, animate));
 
   $('myName').textContent = me.name;
   $('myStatus').className = 'status ' + me.status;
@@ -279,12 +323,13 @@ function render() {
   $('pack').hidden = !inHand;
   $('show').hidden = !(inHand && live.length === 2);
   $('variation').hidden = phase === 'playing';
+  $('variationNote').hidden = !view.withMiddle;
   for (const b of document.querySelectorAll('[data-cards]')) {
-    b.setAttribute('aria-pressed', Number(b.dataset.cards) === view.handSize);
+    b.setAttribute('aria-pressed', Number(b.dataset.cards) === view.handSize && 'middle' in b.dataset === view.withMiddle);
   }
   $('deal').hidden = phase === 'playing';
   $('deal').disabled = players.length < 2;
-  $('deal').textContent = players.length < 2 ? 'Waiting for friends' : phase === 'lobby' ? `Deal to ${players.length} players` : 'Deal next round';
+  $('deal').textContent = players.length < 2 ? 'Waiting for friends' : phase === 'lobby' ? `Deal to ${players.length} players` : nextDealAt !== null ? 'Deal now' : 'Deal next round';
 }
 
 $('joinForm').onsubmit = async (e) => {
@@ -301,7 +346,7 @@ $('pack').onclick = () => confirm('Pack this hand?') && send('pack');
 $('show').onclick = () => confirm('Show both hands to everyone?') && send('show');
 $('deal').onclick = () => send('deal');
 for (const b of document.querySelectorAll('[data-cards]')) {
-  b.onclick = () => send('variation', { cards: Number(b.dataset.cards) });
+  b.onclick = () => send('variation', { cards: Number(b.dataset.cards), middle: 'middle' in b.dataset });
 }
 $('reset').onclick = () => {
   const want = !view.players.find((p) => p.id === view.me).wantsReset;
