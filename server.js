@@ -8,7 +8,6 @@ const crypto = require('node:crypto');
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_PLAYERS = 10;
-const NEXT_DEAL_MS = 5000; // how long the winner is shown before the next round
 const PAGE = path.join(__dirname, 'index.html');
 
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
@@ -20,7 +19,6 @@ let round = 0;
 let phase = 'lobby'; // 'lobby' | 'playing' | 'ended'
 let revealed = false; // true once a show has turned the remaining hands over
 let winnerId = null; // set only when everyone else has packed; a show is judged at the table
-let nextDeal = null; // { at, timer } while the next round is counting down
 let handSize = 3; // cards each: 3 is the classic game, 2 and 4 are variations
 let withMiddle = false; // the 3 + 2 variation: two shared cards in the middle
 let middle = []; // the shared cards dealt this round
@@ -47,21 +45,9 @@ function updateRound() {
   }
   phase = 'ended';
   winnerId = active()[0]?.id ?? null;
-  if (players.length < 2) return;
-  const timer = setTimeout(() => {
-    dealRound();
-    broadcast();
-  }, NEXT_DEAL_MS);
-  nextDeal = { at: Date.now() + NEXT_DEAL_MS, timer };
-}
-
-function cancelNextDeal() {
-  clearTimeout(nextDeal?.timer);
-  nextDeal = null;
 }
 
 function dealRound() {
-  cancelNextDeal();
   const deck = shuffledDeck();
   for (const p of players) Object.assign(p, { hand: [], status: 'blind', sawCards: false });
   // One card at a time around the table.
@@ -77,7 +63,6 @@ function dealRound() {
 // The table clears only when everyone at it has asked for a reset.
 function resetIfAllAgree() {
   if (!players.every((p) => p.wantsReset)) return;
-  cancelNextDeal();
   winnerId = null;
   players = [];
   round = 0;
@@ -108,7 +93,6 @@ function viewFor(token) {
     withMiddle,
     middle: middle.length ? { cardCount: middle.length, cards: middleOpen ? middle : null } : null,
     winnerId,
-    nextDealIn: nextDeal ? Math.max(0, nextDeal.at - Date.now()) : null,
     players: players.map((p) => {
       const mine = p === me && p.hand.length > 0 && (p.status === 'seen' || p.sawCards || phase === 'ended');
       const shown = revealed && p.status !== 'packed';
@@ -189,7 +173,6 @@ const actions = {
   remove(_, { id }) {
     players = players.filter((p) => p.id !== id);
     updateRound();
-    if (players.length < 2) cancelNextDeal();
     resetIfAllAgree();
   },
 

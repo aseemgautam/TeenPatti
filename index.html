@@ -123,7 +123,7 @@
     <header><strong id="title"></strong><div><span id="count" class="muted"></span><button id="reset"></button></div></header>
     <p id="resetNote" role="status"></p>
     <ul id="others"></ul>
-    <div id="winner"><strong id="winnerName" role="status"></strong><span id="countdown" class="muted"></span></div>
+    <div id="winner"><strong id="winnerName" role="status"></strong></div>
     <div id="mine">
       <div><div class="name" id="myName" style="padding:0"></div><p id="myStatus" class="status"></p></div>
       <div class="hand" id="myHand"></div>
@@ -161,7 +161,6 @@ let events = null;
 let covered = false;    // my own cards turned back down on this phone only
 let animatedRound = null;
 let middleOpenedAt = -Infinity;
-let nextDealAt = null;  // when the server will deal the next round, on this phone's clock
 const FLIP_MS = 1100;   // whole flip, including the stagger between cards
 const lookedAt = new Map(); // player id -> when they looked at their cards
 
@@ -192,7 +191,6 @@ function connect() {
     }
     if (view?.middle && !view.middle.cards && next.middle?.cards) middleOpenedAt = performance.now();
     view = next;
-    nextDealAt = next.nextDealIn == null ? null : performance.now() + next.nextDealIn;
     render();
   };
 }
@@ -247,12 +245,6 @@ function middleTile(middle, animate) {
   return li;
 }
 
-function renderCountdown() {
-  const left = Math.ceil((nextDealAt - performance.now()) / 1000);
-  $('countdown').textContent = nextDealAt === null ? '' : `Next round in ${Math.max(1, left)}`;
-}
-setInterval(renderCountdown, 200);
-
 function render() {
   $('join').hidden = true;
   $('table').hidden = false;
@@ -280,7 +272,6 @@ function render() {
   const winner = players.find((p) => p.id === view.winnerId);
   $('winner').hidden = phase !== 'ended' || !winner;
   $('winnerName').textContent = !winner ? '' : winner === me ? 'You win!' : `${winner.name} wins!`;
-  renderCountdown();
 
   $('others').replaceChildren(...others.map((p) => {
     const li = document.createElement('li');
@@ -329,7 +320,7 @@ function render() {
   }
   $('deal').hidden = phase === 'playing';
   $('deal').disabled = players.length < 2;
-  $('deal').textContent = players.length < 2 ? 'Waiting for friends' : phase === 'lobby' ? `Deal to ${players.length} players` : nextDealAt !== null ? 'Deal now' : 'Deal next round';
+  $('deal').textContent = players.length < 2 ? 'Waiting for friends' : phase === 'lobby' ? `Deal to ${players.length} players` : 'Deal next round';
 }
 
 $('joinForm').onsubmit = async (e) => {
