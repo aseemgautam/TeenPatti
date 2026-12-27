@@ -5,12 +5,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { RANKS, bestHands } = require('./ranking.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_PLAYERS = 10;
 const PAGE = path.join(__dirname, 'index.html');
 
-const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 const SUITS = ['S', 'H', 'D', 'C'];
 
 // player: { id, token, name, hand: [card], status: 'waiting' | 'blind' | 'seen' | 'packed' }
@@ -18,9 +18,13 @@ let players = [];
 let round = 0;
 let phase = 'lobby'; // 'lobby' | 'playing' | 'ended'
 let revealed = false; // true once a show has turned the remaining hands over
-let winnerId = null; // set only when everyone else has packed; a show is judged at the table
+let winnerIds = []; // more than one when equal hands share a 3 Rounds show
+let tied = false; // true when a show was between equal hands
 let handSize = 3; // cards each: 3 is the classic game, 2 and 4 are variations
 let withMiddle = false; // the 3 + 2 variation: two shared cards in the middle
+let threeRounds = false; // the 3 Rounds game: one card at a time, no blind play, everyone shows
+let cardsDealt = 0; // cards dealt so far in a 3 Rounds game, 0 in any other game
+let deck = [];
 let middle = []; // the shared cards dealt this round
 let middleOpen = false;
 const streams = new Set(); // { res, token }
@@ -44,30 +48,47 @@ function updateRound() {
     return;
   }
   phase = 'ended';
-  winnerId = active()[0]?.id ?? null;
+  winnerIds = active().map((p) => p.id);
+}
+
+// Turns over every hand still in and picks the winner. When one player asked
+// for the show, equal hands go to the other player.
+function finishShow(asker) {
+  const inHand = active();
+  let best = bestHands(inHand.map((p) => [...p.hand, ...middle])).map((i) => inHand[i]);
+  tied = best.length > 1;
+  if (tied && asker) best = best.filter((p) => p !== asker);
+  winnerIds = best.map((p) => p.id);
+  revealed = true;
+  middleOpen = true;
+  phase = 'ended';
 }
 
 function dealRound() {
-  const deck = shuffledDeck();
-  for (const p of players) Object.assign(p, { hand: [], status: 'blind', sawCards: false });
+  deck = shuffledDeck();
+  cardsDealt = threeRounds ? 1 : 0;
+  for (const p of players) Object.assign(p, { hand: [], status: threeRounds ? 'seen' : 'blind', sawCards: threeRounds });
   // One card at a time around the table.
-  for (let i = 0; i < handSize; i++) for (const p of players) p.hand.push(deck.pop());
+  for (let i = 0; i < (threeRounds ? 1 : handSize); i++) for (const p of players) p.hand.push(deck.pop());
   middle = withMiddle ? [deck.pop(), deck.pop()] : [];
   middleOpen = false;
   round++;
   phase = 'playing';
   revealed = false;
-  winnerId = null;
+  winnerIds = [];
+  tied = false;
 }
 
-// The table clears only when everyone at it has asked for a reset.
-function resetIfAllAgree() {
-  if (!players.every((p) => p.wantsReset)) return;
-  winnerId = null;
-  players = [];
+// Starts fresh once the last player has been removed.
+function clearIfEmpty() {
+  if (players.length > 0) return;
+  winnerIds = [];
+  tied = false;
   round = 0;
   handSize = 3;
   withMiddle = false;
+  threeRounds = false;
+  cardsDealt = 0;
   middle = [];
   middleOpen = false;
   phase = 'lobby';
@@ -91,8 +112,11 @@ function viewFor(token) {
     revealed,
     handSize,
     withMiddle,
+    threeRounds,
+    cardsDealt,
     middle: middle.length ? { cardCount: middle.length, cards: middleOpen ? middle : null } : null,
-    winnerId,
+    winnerIds,
+    tied,
     players: players.map((p) => {
       const mine = p === me && p.hand.length > 0 && (p.status === 'seen' || p.sawCards || phase === 'ended');
       const shown = revealed && p.status !== 'packed';
@@ -100,7 +124,6 @@ function viewFor(token) {
         id: p.id,
         name: p.name,
         status: p.status,
-        wantsReset: p.wantsReset,
         cardCount: p.hand.length,
         cards: mine || shown ? p.hand : null,
       };
@@ -129,23 +152,22 @@ const actions = {
       hand: [],
       status: 'waiting',
       sawCards: false,
-      wantsReset: false,
     };
     players.push(player);
     return { token: player.token };
   },
 
-  variation(_, { cards, middle: wantsMiddle }) {
+  variation(_, { cards, middle: wantsMiddle, rounds }) {
     if (phase === 'playing') throw new UserError('You can change this after the round.');
     if (![2, 3, 4].includes(cards)) throw new UserError('Choose 2, 3 or 4 cards.');
     handSize = cards;
     withMiddle = cards === 3 && wantsMiddle === true;
+    threeRounds = cards === 3 && !withMiddle && rounds === true;
   },
 
   deal() {
     if (phase === 'playing') throw new UserError('This round is still being played.');
     if (players.length < 2) throw new UserError('You need at least 2 players.');
-    for (const p of players) p.wantsReset = false;
     dealRound();
   },
 
@@ -162,23 +184,30 @@ const actions = {
     updateRound();
   },
 
+  // 3 Rounds: betting is done, so deal the next card, or show after the third.
+  // The phone says which card it was looking at, so two people tapping at once count as one.
+  next(me, { round: seenRound, card }) {
+    if (phase !== 'playing' || !cardsDealt || !active().includes(me)) return;
+    if (seenRound !== round || card !== cardsDealt) return;
+    if (cardsDealt < 3) {
+      cardsDealt++;
+      for (const p of active()) p.hand.push(deck.pop());
+    } else {
+      finishShow();
+    }
+  },
+
   show(me) {
     if (phase !== 'playing' || !active().includes(me)) return;
+    if (cardsDealt) throw new UserError('Everyone shows after the third card.');
     if (active().length !== 2) throw new UserError('A show needs exactly 2 players left.');
-    revealed = true;
-    middleOpen = true;
-    phase = 'ended';
+    finishShow(me);
   },
 
   remove(_, { id }) {
     players = players.filter((p) => p.id !== id);
     updateRound();
-    resetIfAllAgree();
-  },
-
-  reset(me, { want }) {
-    me.wantsReset = want === true;
-    resetIfAllAgree();
+    clearIfEmpty();
   },
 };
 

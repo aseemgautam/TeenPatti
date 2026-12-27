@@ -10,6 +10,7 @@
     --cloth: #3b1226; --cloth-deep: #2a0b1a; --line: #6b2d49;
     --text: #fbeee0; --muted: #d3a9b4; --gold: #f5b331; --ink: #26101a;
     --card: #fffaf1; --red: #c3202f;
+    --win: #14305e; --win-line: #5aa2ff; --win-text: #7db8ff;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -36,15 +37,6 @@
   input { width: 100%; border: 1px solid var(--line); background: var(--cloth-deep); color: var(--text); padding: 0 16px; }
 
   #table { flex: 1; display: flex; flex-direction: column; gap: 16px; }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  header strong { font-size: 1.15rem; }
-  header div { display: flex; align-items: center; gap: 12px; }
-  #reset { min-height: 44px; padding: 0 14px; font-size: .95rem; }
-  #count { white-space: nowrap; }
-  #resetNote { color: var(--gold); }
-  #winner { margin: auto 0; text-align: center; }
-  #winner strong { display: block; font-size: 2rem; line-height: 1.2; color: var(--gold); overflow-wrap: anywhere; }
-
   #others { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   #others li { position: relative; background: var(--cloth-deep); border-radius: 14px; padding: 12px; display: grid; gap: 8px; align-content: start; }
   .name { font-weight: 700; padding-right: 28px; overflow-wrap: anywhere; }
@@ -56,20 +48,25 @@
   #others .seen .status { background: none; color: #ffe08a; }
   #others .packed .status { background: none; color: #ffb3a6; }
   #others .seen .remove, #others .packed .remove { color: var(--text); }
+  #others .winner, #mine.winner #myTile { background: var(--win); outline: 3px solid var(--win-line); outline-offset: -1px; }
+  #others .winner .status, #mine.winner .status { color: var(--win-text); font-weight: 700; }
+  #title { font-size: 1.15rem; line-height: 1.2; overflow-wrap: anywhere; }
   #others .middle { background: none; outline: 2px dashed #a8688a; outline-offset: -2px; }
   #others .middle.open { outline: 2px solid var(--gold); }
+  #others .middle.over { outline-color: #a8688a; }
   #others .middle.open .status { color: var(--gold); font-weight: 500; }
   .opened .card { animation: turn .45s backwards ease-out; animation-delay: calc(var(--i) * 110ms - var(--elapsed) * 1ms); }
   @keyframes turn { from { transform: perspective(300px) rotateY(90deg); } }
   #others .hand { position: relative; width: max-content; }
   #others .packed .hand::after {
-    content: ""; position: absolute; inset: 0;
+    content: ""; position: absolute; inset: 0 -4px;
     background: center / auto 80% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M4 4L44 44M44 4L4 44' stroke='%23ff8a7a' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E");
   }
   .remove { position: absolute; top: 0; right: 0; min-height: 44px; width: 44px; padding: 0; border: 0; color: var(--muted); }
 
   .hand { display: flex; --w: 38px; gap: 5px; }
   #mine { margin-top: auto; display: grid; gap: 14px; justify-items: center; text-align: center; }
+  #myTile { display: grid; gap: 14px; justify-items: center; justify-self: stretch; margin: 0 -8px; padding: 10px 0; border-radius: 16px; }
   #mine .hand { --w: min(27vw, 128px); gap: 10px; }
   .hand.four { --w: 27px; }
   #mine .hand.four { --w: min((100vw - 64px) / 4, 128px); }
@@ -84,7 +81,8 @@
     border: calc(var(--w) * .05) solid var(--card);
     background: repeating-conic-gradient(from 45deg, #d9622b 0 25%, #f5b331 0 50%) 50% / calc(var(--w) * .2) calc(var(--w) * .2);
   }
-  .dealt .card { animation: deal .35s backwards ease-out; animation-delay: calc(var(--i) * 120ms); }
+  .card.empty { background: none; border: 1.5px dashed #8a4a66; }
+  .dealt .card, .card.new { animation: deal .35s backwards ease-out; animation-delay: calc(var(--i) * 120ms); }
   @keyframes deal { from { opacity: 0; transform: translateY(-60px) rotate(-8deg); } }
   .looked .card { animation: flip .7s backwards ease-in-out; animation-delay: calc(var(--i) * 110ms - var(--elapsed) * 1ms); }
   @keyframes flip {
@@ -92,13 +90,17 @@
     50% { transform: perspective(300px) translateY(-6px) rotateY(180deg); }
     to { transform: perspective(300px) rotateY(360deg); }
   }
-  @media (prefers-reduced-motion: reduce) { .dealt .card, .looked .card, .opened .card { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .dealt .card, .card.new, .looked .card, .opened .card { animation: none; } }
 
-  .buttons { display: flex; gap: 10px; width: 100%; max-width: 440px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; max-width: 440px; }
   .buttons button { flex: 1; padding: 0 8px; }
   #variation { border: 0; padding: 0; margin: 0; width: 100%; max-width: 440px; }
   #variation legend { padding: 0 0 8px; margin: auto; color: var(--muted); }
-  #variation .buttons { gap: 8px; }
+  #next { flex: 1 0 100% !important; }
+  #mine > .buttons { position: sticky; bottom: 0; padding: 8px 0 max(8px, env(safe-area-inset-bottom)); background: var(--cloth); }
+  #variation .buttons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  #variation .buttons button { grid-column: span 2; }
+  #variation .buttons button:nth-child(n + 4) { grid-column: span 3; }
   #variation .buttons button { padding: 0 2px; font-size: clamp(.8rem, 4.2vw, 1rem); white-space: nowrap; }
   #variationNote { margin-top: 8px; font-size: .9rem; }
   #variation .buttons button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
@@ -120,13 +122,13 @@
   </section>
 
   <section id="table" hidden>
-    <header><strong id="title"></strong><div><span id="count" class="muted"></span><button id="reset"></button></div></header>
-    <p id="resetNote" role="status"></p>
     <ul id="others"></ul>
-    <div id="winner"><strong id="winnerName" role="status"></strong></div>
     <div id="mine">
+      <strong id="title" role="status"></strong>
+      <div id="myTile">
       <div><div class="name" id="myName" style="padding:0"></div><p id="myStatus" class="status"></p></div>
       <div class="hand" id="myHand"></div>
+      </div>
       <fieldset id="variation">
         <legend>Cards each</legend>
         <div class="buttons">
@@ -134,14 +136,16 @@
           <button data-cards="3">3 cards</button>
           <button data-cards="4">4 cards</button>
           <button data-cards="3" data-middle>3 + 2</button>
+          <button data-cards="3" data-rounds>3 Rounds</button>
         </div>
-        <p id="variationNote" class="muted">3 each and 2 in the middle. Make your best 3 of 5.</p>
+        <p id="variationNote" class="muted"></p>
       </fieldset>
       <div class="buttons">
         <button id="see" class="primary">See cards</button>
         <button id="hide"></button>
         <button id="pack">Pack</button>
         <button id="show">Show</button>
+        <button id="next" class="primary"></button>
         <button id="deal" class="primary"></button>
       </div>
     </div>
@@ -153,13 +157,14 @@
 const $ = (id) => document.getElementById(id);
 const SUIT = { S: '\u2660\uFE0E', H: '\u2665\uFE0E', D: '\u2666\uFE0E', C: '\u2663\uFE0E' };
 const SUIT_NAME = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };
-const STATUS = { waiting: 'Joins next round', blind: 'Blind', seen: 'Seen', packed: 'Packed' };
+const STATUS = { waiting: 'Joins next round', blind: 'Blind', seen: 'Seen', packed: 'Packed', playing: 'Playing' };
 
 let token = localStorage.getItem('teenpatti-token');
 let view = null;
 let events = null;
 let covered = false;    // my own cards turned back down on this phone only
 let animatedRound = null;
+let animatedCard = 0;    // last 3 Rounds card whose arrival was animated
 let middleOpenedAt = -Infinity;
 const FLIP_MS = 1100;   // whole flip, including the stagger between cards
 const lookedAt = new Map(); // player id -> when they looked at their cards
@@ -224,9 +229,20 @@ function fillHand(el, player, faceDown, animate) {
   el.replaceChildren(...Array.from({ length: player.cardCount }, (_, i) => cardEl(faceDown ? null : player.cards?.[i], i)));
 }
 
+// In 3 Rounds, outline the cards still to come and slide in the one just dealt.
+function finishHand(el, player, newCard) {
+  if (!view.cardsDealt || view.phase !== 'playing' || player.status !== 'seen') return;
+  if (newCard) el.lastElementChild.classList.add('new');
+  for (let i = player.cardCount; i < 3; i++) {
+    const slot = document.createElement('div');
+    slot.className = 'card empty';
+    el.append(slot);
+  }
+}
+
 function middleTile(middle, animate) {
   const li = document.createElement('li');
-  li.className = 'middle' + (middle.cards ? ' open' : '');
+  li.className = 'middle' + (middle.cards ? ' open' : '') + (view.phase === 'ended' ? ' over' : ''); // gold is the winner's by then
   const name = document.createElement('div');
   name.className = 'name';
   name.textContent = 'Middle';
@@ -257,35 +273,34 @@ function render() {
   const inHand = phase === 'playing' && live.includes(me);
   const animate = phase === 'playing' && round !== animatedRound;
   if (animate) animatedRound = round;
+  const winners = phase === 'ended' ? players.filter((p) => view.winnerIds.includes(p.id)) : [];
+  const newCard = !animate && view.cardsDealt > 1 && view.cardsDealt !== animatedCard;
+  animatedCard = view.cardsDealt;
+  // Nobody plays blind in 3 Rounds, so "Seen" would say nothing there.
+  const winLabel = winners.length > 1 ? 'TIE' : view.tied ? 'WINS THE TIE' : 'WINS';
+  const statusText = (p) => (winners.includes(p) ? winLabel : STATUS[shownStatus(p)]);
+  const shownStatus = (p) => (view.cardsDealt && p.status === 'seen' ? 'playing' : p.status);
 
   $('title').textContent =
     phase === 'lobby' ? 'Waiting to start' :
+    phase === 'playing' && view.cardsDealt ? `Card ${view.cardsDealt} of 3` :
     phase === 'playing' ? `Round ${round}${view.withMiddle ? ', 3 + 2' : view.handSize === 3 ? '' : `, ${view.handSize} cards`}` :
     revealed ? 'Show!' : 'Round over';
-  $('count').textContent = `${players.length} playing`;
-  const waitingOn = players.filter((p) => !p.wantsReset);
-  const votes = players.length - waitingOn.length;
-  $('reset').textContent = me.wantsReset ? 'Cancel reset' : 'Reset';
-  $('resetNote').hidden = votes === 0;
-  $('resetNote').textContent =
-    `${votes} of ${players.length} want to reset. Waiting for ${waitingOn.map((p) => (p === me ? 'you' : p.name)).join(', ')}.`;
-  const winner = players.find((p) => p.id === view.winnerId);
-  $('winner').hidden = phase !== 'ended' || !winner;
-  $('winnerName').textContent = !winner ? '' : winner === me ? 'You win!' : `${winner.name} wins!`;
-
   $('others').replaceChildren(...others.map((p) => {
     const li = document.createElement('li');
     li.classList.toggle('packed', p.status === 'packed');
-    li.classList.toggle('seen', p.status === 'seen');
+    li.classList.toggle('winner', winners.includes(p));
+    li.classList.toggle('seen', shownStatus(p) === 'seen');
     const name = document.createElement('div');
     name.className = 'name';
     name.textContent = p.name;
     const status = document.createElement('div');
-    status.className = 'status ' + p.status;
-    status.textContent = phase === 'lobby' ? 'Ready' : STATUS[p.status];
+    status.className = 'status ' + shownStatus(p);
+    status.textContent = phase === 'lobby' ? 'Ready' : statusText(p);
     const hand = document.createElement('div');
     hand.className = 'hand';
     fillHand(hand, p, false, animate);
+    finishHand(hand, p, newCard);
     // The list is redrawn on every move, so a flip in progress picks up where it was.
     const elapsed = performance.now() - lookedAt.get(p.id);
     if (!animate && !p.cards && elapsed < FLIP_MS) {
@@ -303,20 +318,27 @@ function render() {
   if (view.middle) $('others').append(middleTile(view.middle, animate));
 
   $('myName').textContent = me.name;
-  $('myStatus').className = 'status ' + me.status;
-  $('myStatus').textContent = phase === 'lobby' ? 'You are in' : STATUS[me.status];
+  $('myStatus').className = 'status ' + shownStatus(me);
+  $('myStatus').textContent = phase === 'lobby' ? 'You are in' : statusText(me);
   $('mine').classList.toggle('packed', me.status === 'packed');
+  $('mine').classList.toggle('winner', winners.includes(me));
   fillHand($('myHand'), me, covered && !revealed, animate);
+  finishHand($('myHand'), me, newCard);
 
   $('see').hidden = !(inHand && me.status === 'blind');
   $('hide').hidden = !(inHand && me.status === 'seen');
   $('hide').textContent = covered ? 'Peek' : 'Hide';
   $('pack').hidden = !inHand;
-  $('show').hidden = !(inHand && live.length === 2);
+  $('show').hidden = !(inHand && live.length === 2 && !view.cardsDealt);
+  $('next').hidden = !(inHand && view.cardsDealt);
+  $('next').textContent = view.cardsDealt < 3 ? `Betting done, deal card ${view.cardsDealt + 1}` : 'Betting done, show cards';
   $('variation').hidden = phase === 'playing';
-  $('variationNote').hidden = !view.withMiddle;
+  $('variationNote').textContent =
+    view.withMiddle ? '3 each and 2 in the middle. Make your best 3 of 5.' :
+    view.threeRounds ? 'One card at a time. Bet after each, then everyone shows.' : '';
+  $('variationNote').hidden = !$('variationNote').textContent;
   for (const b of document.querySelectorAll('[data-cards]')) {
-    b.setAttribute('aria-pressed', Number(b.dataset.cards) === view.handSize && 'middle' in b.dataset === view.withMiddle);
+    b.setAttribute('aria-pressed', Number(b.dataset.cards) === view.handSize && 'middle' in b.dataset === view.withMiddle && 'rounds' in b.dataset === view.threeRounds);
   }
   $('deal').hidden = phase === 'playing';
   $('deal').disabled = players.length < 2;
@@ -336,15 +358,13 @@ $('hide').onclick = () => { covered = !covered; render(); };
 $('pack').onclick = () => confirm('Pack this hand?') && send('pack');
 $('show').onclick = () => confirm('Show both hands to everyone?') && send('show');
 $('deal').onclick = () => send('deal');
-for (const b of document.querySelectorAll('[data-cards]')) {
-  b.onclick = () => send('variation', { cards: Number(b.dataset.cards), middle: 'middle' in b.dataset });
-}
-$('reset').onclick = () => {
-  const want = !view.players.find((p) => p.id === view.me).wantsReset;
-  const last = want && view.players.every((p) => p.id === view.me || p.wantsReset);
-  if (last && !confirm('Everyone else has agreed. Reset the table now?')) return;
-  send('reset', { want });
+$('next').onclick = () => {
+  const at = { round: view.round, card: view.cardsDealt };
+  if (confirm('Is everyone done betting?')) send('next', at);
 };
+for (const b of document.querySelectorAll('[data-cards]')) {
+  b.onclick = () => send('variation', { cards: Number(b.dataset.cards), middle: 'middle' in b.dataset, rounds: 'rounds' in b.dataset });
+}
 
 if (token) connect(); else $('join').hidden = false;
 </script>
